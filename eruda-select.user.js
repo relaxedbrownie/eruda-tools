@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Eruda + Elements 선택·복사·수정·검색
 // @namespace    eruda-select-patch
-// @version      1.7.0
-// @description  페이지에 Eruda를 띄우고, Elements 탭의 글자를 길게 눌러 선택·복사할 수 있게 하며, ✎ 버튼으로 선택한 노드(HTML·속성·텍스트)를 직접 수정하고, 🔍 버튼으로 글자·속성·CSS 선택자를 검색할 수 있게 합니다. 톱니 버튼을 길게 누르면 숨기고(화면을 건드리면 잠깐 보였다 사라짐), 다시 길게 누르면 보입니다. 북마클릿으로 Eruda를 켜고 끌 수 있습니다. '바로가기' 탭에서는 페이지 코드 안에만 있는, 특정 칸으로 바로 가는 주소를 찾아 줍니다. 진단 결과는 Eruda > Info 탭에 표시됩니다.
+// @version      1.8.0
+// @description  페이지에 Eruda를 띄우고, Elements 탭의 글자를 길게 눌러 선택·복사할 수 있게 하며, ✎ 버튼으로 선택한 노드(HTML·속성·텍스트)를 직접 수정하고, 🔍 버튼으로 글자·속성·CSS 선택자를 검색할 수 있게 합니다. 톱니 버튼을 길게 누르면 숨기고(화면을 건드리면 잠깐 보였다 사라짐), 다시 길게 누르면 보입니다. 북마클릿으로 Eruda를 켜고 끌 수 있습니다. '바로가기' 탭에서는 페이지 코드 안에만 있는, 특정 칸으로 바로 가는 주소를 찾아 줍니다. '분석' 탭에서는 고른 요소에 붙은 코드, 검색어가 나오는 함수·JS, 요청 주소 등을 모아 복사할 수 있게 해 줍니다. 진단 결과는 Eruda > Info 탭에 표시됩니다.
 // @match        *://*/*
 // @require      https://cdn.jsdelivr.net/npm/eruda@3.4.3/eruda.js
 // @grant        none
@@ -21,12 +21,13 @@
   // 길게 눌러도 선택이 안 되는 기기가 있으면 false로 바꿔 보세요 (Eruda를 Shadow DOM 없이 띄움)
   var USE_SHADOW_DOM = true;
 
-  var VERSION = '1.7.0';
+  var VERSION = '1.8.0';
   var TAG = '[Eruda 선택·수정·검색 v' + VERSION + ']';
   var STYLE_ID = 'eruda-select-patch-style';
   var EDITOR_ID = 'esp-editor';
   var SEARCH_ID = 'esp-search';
   var SC_ID = 'esp-sc'; // 바로가기 탭
+  var AN_ID_CSS = 'esp-an'; // 분석 탭 (CSS용 — 분석 탭 코드의 AN_ID와 같아야 함)
   // 아이콘 (선 굵기·크기 통일, 색은 Eruda 툴바 글자색을 따라감)
   var ICON_ATTR = 'viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"';
   var ICON_FIND = '<svg ' + ICON_ATTR + '><circle cx="6.9" cy="6.9" r="4.6"/><path d="M10.3 10.3 14 14"/></svg>';
@@ -163,7 +164,26 @@
     '#' + SC_ID + ' .esp-sc-btns span { flex: 1; padding: 6px 0; text-align: center; border: 1px solid var(--esp-border, #ccc); border-radius: 4px; cursor: pointer; }',
     '#' + SC_ID + ' .esp-sc-btns span:active, #' + SC_ID + ' .esp-sc-pick:active, #' + SC_ID + ' .esp-sc-btn:active { opacity: .6; }',
     '#' + SC_ID + ' .esp-sc-tip { margin: 10px; padding: 8px; font-size: 12px; opacity: .75; border-radius: 4px; background: var(--esp-dark, #f3f3f3); word-break: break-all; }',
-    '#' + SC_ID + ' .esp-sc-ta { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; }'
+    '#' + SC_ID + ' .esp-sc-ta { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; }',
+    // 분석 탭 — 색은 바로가기 탭처럼 열 때 Eruda 화면에서 읽어 --esp-* 로 넣음
+    '#' + AN_ID_CSS + ' {',
+    '  position: absolute; left: 0; top: 0; width: 100%; height: 100%; box-sizing: border-box; overflow-y: auto; -webkit-overflow-scrolling: touch;',
+    '  font-size: 13px; line-height: 18px; background: var(--esp-bg, #fff); color: var(--esp-fg, #333); padding-bottom: env(safe-area-inset-bottom);',
+    '}',
+    '#' + AN_ID_CSS + ' .esp-an-bar { position: sticky; top: 0; z-index: 1; display: flex; gap: 6px; padding: 6px 10px; background: var(--esp-dark, #f3f3f3); border-bottom: 1px solid var(--esp-border, #ccc); }',
+    '#' + AN_ID_CSS + ' .esp-an-btn { flex: 1; padding: 8px 0; font-size: 14px; text-align: center; border: 1px solid var(--esp-border, #ccc); border-radius: 4px; cursor: pointer; color: var(--esp-fg, #333); background: var(--esp-bg, #fff); }',
+    '#' + AN_ID_CSS + ' .esp-an-btn.esp-primary { color: #fff; background: var(--esp-accent, #1a73e8); border-color: var(--esp-accent, #1a73e8); }',
+    '#' + AN_ID_CSS + ' .esp-an-btn.esp-off { opacity: .4; }',
+    '#' + AN_ID_CSS + ' .esp-an-btn:active { opacity: .6; }',
+    '#' + AN_ID_CSS + ' .esp-an-opt { display: flex; gap: 8px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--esp-border, #ccc); }',
+    '#' + AN_ID_CSS + ' .esp-an-opt input[type="search"] { flex: 1; min-width: 0; height: 32px; box-sizing: border-box; margin: 0; padding: 0 8px; font-size: 16px; border: 1px solid var(--esp-border, #ccc); border-radius: 4px; outline: 0; -webkit-appearance: none; background: var(--esp-bg, #fff); color: var(--esp-fg, #333); -webkit-user-select: text !important; user-select: text !important; }',
+    '#' + AN_ID_CSS + ' .esp-an-opt input[type="search"]:focus { border-color: var(--esp-accent, #1a73e8); }',
+    '#' + AN_ID_CSS + ' .esp-an-opt label { flex: none; font-size: 12px; white-space: nowrap; display: flex; align-items: center; gap: 3px; }',
+    '#' + AN_ID_CSS + ' .esp-an-msg { padding: 8px 10px; white-space: pre-wrap; border-bottom: 1px solid var(--esp-border, #ccc); font-size: 12px; }',
+    '#' + AN_ID_CSS + ' .esp-an-msg.esp-err { color: #e53935; }',
+    '#' + AN_ID_CSS + ' .esp-an-out { margin: 0; padding: 8px 10px; white-space: pre-wrap; word-break: break-all; font-family: var(--esp-mono, ui-monospace, Menlo, monospace); font-size: 11px; line-height: 15px; -webkit-user-select: text !important; user-select: text !important; -webkit-touch-callout: default !important; }',
+    '#' + AN_ID_CSS + ' .esp-an-out:empty { display: none; }',
+    '#' + AN_ID_CSS + ' .esp-an-ta { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; }'
   ].join('\n');
 
   var st = {
@@ -1397,6 +1417,574 @@
     } catch (e) { sc.reg = '실패 — ' + (e && e.message ? e.message : e); log('바로가기 탭 등록 실패', e); }
   }
 
+  // ───── 9. 분석 탭: 페이지 구조를 모아 복사하기 좋은 글로 만들기 ─────
+  // 버튼이 눌렸을 때 무슨 코드가 도는지, 어떤 함수·주소가 있는지 휴대폰에서 한 번에 모아 Claude 등에 붙여 넣으려고 만든 탭.
+  //  - 선택한 요소: Elements 탭에서 고른 노드와 그 조상에 붙은 클릭 코드(onclick 속성·jQuery·React·Vue)
+  //  - 검색어: 화면 요소 / 사이트가 만든 전역 함수의 코드 / 페이지가 불러온 JS 파일에서 검색어가 나오는 곳
+  //  - 그 밖에: 사용 기술, 사이트 전역 객체 목록, 클릭 코드가 걸린 요소, 페이지가 보낸 요청 주소, 저장소 이름
+  // 개인정보: 주소 뒤 ?값·쿠키 값·저장소 값은 넣지 않음 (이름만)
+  // 한계: addEventListener로 붙인 클릭 코드는 브라우저가 목록을 안 보여 줘서 못 꺼냄 → 검색어로 함수 코드를 찾음
+  var AN_ID = AN_ID_CSS;
+  var AN_NAME = '분석';
+  var AN_MAX_OUT = 80000;     // 보고서 전체 글자 수 상한
+  var AN_SNIP = 140;          // 검색어 앞뒤로 보여 줄 글자 수
+  var AN_FN_MAX = 30;         // 함수 코드 일치 최대 개수
+  var AN_JS_MAX = 40;         // JS 파일 일치 최대 개수
+  var AN_EL_MAX = 15;         // 검색어가 나오는 화면 요소 최대 개수
+  var AN_SKIP_GLOBAL_RE = /^(eruda|__erudaSelectPatch|GM_\w*|GM|unsafeWindow|__esp\w*)$/;
+  // 분석·광고 스크립트로 보이는 전역 (목록 맨 끝에 이름만)
+  var AN_TRACKER_RE = /^(gtag|dataLayer|google_tag_\w+|ga|gaplugins|gaGlobal|GoogleAnalyticsObject|_gaq|fbq|_fbq|ttq|TiktokAnalyticsObject|clarity|_satellite|criteo_q|kakaoPixel|wcs|wcs_add|wcs_do|_hj\w*|hj|_paq|naver_\w+|_nasa|mixpanel|Sentry|__SENTRY__|_linkedin\w*|twq|pintrk|snaptr|adsbygoogle|googletag|__tcfapi|__gpp\w*)$/;
+  // 널리 쓰는 라이브러리 전역 (사이트 코드가 아니므로 이름만)
+  var AN_LIB_RE = /^(\$|jQuery|React|ReactDOM|Vue|_|lodash|moment|dayjs|axios|Swiper|gsap|TweenMax|TweenLite|TimelineMax|ScrollTrigger|ScrollMagic|Hammer|Kakao|naver|google|Handlebars|Mustache|Backbone|angular|Lottie|lottie|bodymovin|anime|Chart|d3|THREE|io|SockJS|Stomp|CryptoJS|Cookies|Sortable|IScroll|Splide|Glide|Flickity|PhotoSwipe|lazySizes|lazysizes|LazyLoad|Promise|regeneratorRuntime|core|__core-js_shared__|Popper|bootstrap|tippy|dayjs_plugin_\w+)$/;
+  var an = {
+    reg: '아직',     // 탭 등록 상태
+    root: null,
+    busy: false,
+    runs: 0,
+    report: '',
+    world: '',       // 이 스크립트가 페이지와 같은 실행 환경인지
+    jsNote: '',      // JS 파일 읽은 결과 요약
+    last: '없음'     // 진단용
+  };
+
+  function anClip(s, n) {
+    s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+    return s.length > n ? s.slice(0, n) + '…' : s;
+  }
+
+  // 주소에서 ?뒤 값은 숨기고 이름만 남김 (개인정보·토큰 보호)
+  function anUrl(u) {
+    try {
+      var x = new URL(u, location.href), keys = [];
+      x.searchParams.forEach(function (v, k) { if (keys.indexOf(k) < 0) keys.push(k); });
+      return x.origin + x.pathname + (keys.length ? ' ?' + keys.join('&') : '') + (x.hash ? ' #' + anClip(x.hash.slice(1), 30) : '');
+    } catch (e) { return anClip(u, 120); }
+  }
+
+  function anRe(words) {
+    var list = String(words || '').split(/[,|]/).map(function (w) { return w.trim(); }).filter(Boolean);
+    if (!list.length) return null;
+    return new RegExp(list.map(function (w) { return w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|'), 'gi');
+  }
+
+  function anLabel(el) {
+    if (!el || el.nodeType !== 1) return nodeLabel(el);
+    var s = el.localName;
+    if (el.id) s += '#' + el.id;
+    var c = typeof el.className === 'string' ? el.className.trim() : (el.getAttribute && el.getAttribute('class')) || '';
+    if (c) s += '.' + c.split(/\s+/).slice(0, 3).join('.');
+    return s;
+  }
+
+  function anPath(el) {
+    var out = [];
+    for (var n = el, i = 0; n && n.nodeType === 1 && i < 6; n = n.parentElement, i++) out.unshift(anLabel(n));
+    if (n && n.nodeType === 1) out.unshift('…');
+    return out.join(' > ');
+  }
+
+  function anVisible(el) {
+    try {
+      var r = el.getBoundingClientRect(), c = getComputedStyle(el);
+      if (!r.width || !r.height || c.visibility === 'hidden' || c.display === 'none') return '안 보임';
+      return '보임 ' + Math.round(r.width) + '×' + Math.round(r.height);
+    } catch (e) { return '?'; }
+  }
+
+  function anFnSrc(f, n) {
+    try { return anClip(Function.prototype.toString.call(f), n || 300); } catch (e) { return '(코드를 못 읽음)'; }
+  }
+
+  // 요소 하나에 직접 붙은 클릭 코드들
+  function anHandlers(el) {
+    var out = [], i, k;
+    if (!el || el.nodeType !== 1) return out;
+    for (i = 0; i < el.attributes.length; i++) {
+      var a = el.attributes[i];
+      if (/^on/i.test(a.name)) out.push(a.name + '="' + anClip(a.value, 300) + '"');
+    }
+    var href = el.getAttribute('href');
+    if (href && /^\s*javascript:/i.test(href)) out.push('href="' + anClip(href, 300) + '"');
+    // 속성 없이 JS로 넣은 el.onclick = function…
+    ['onclick', 'ontouchstart', 'ontouchend', 'onmousedown', 'onpointerdown', 'onsubmit', 'onchange'].forEach(function (p) {
+      try {
+        // React는 iOS 클릭 문제 때문에 빈 함수(function(){})를 넣어 둠 → 뺌
+        if (typeof el[p] === 'function' && !el.hasAttribute(p) && !/^function\s*[\w$]*\s*\(\s*\)\s*\{\s*\}$/.test(anFnSrc(el[p], 80)))
+          out.push('[' + p + ' (JS로 넣음)] ' + anFnSrc(el[p], 300));
+      } catch (e) {}
+    });
+    // jQuery (.on으로 붙인 것 — 조상에 붙은 위임 코드는 selector와 같이 보임)
+    try {
+      var jq = window.jQuery || window.$;
+      var ev = jq && jq._data && jq._data(el, 'events');
+      if (ev) for (k in ev) ev[k].forEach(function (h) {
+        out.push('[jQuery ' + k + (h.selector ? ' → ' + h.selector : '') + '] ' + anFnSrc(h.handler, 300));
+      });
+    } catch (e) {}
+    // React (__reactProps$… 안의 onClick 등)
+    try {
+      for (k in el) {
+        if (k.indexOf('__reactProps$') === 0 && el[k]) {
+          var p = el[k];
+          for (var pk in p) if (/^on[A-Z]/.test(pk) && typeof p[pk] === 'function') out.push('[React ' + pk + '] ' + anFnSrc(p[pk], 300));
+        }
+      }
+    } catch (e) {}
+    // Vue 3 (_vei: 붙여 둔 이벤트) / Vue 2 (__vue__.$listeners)
+    try {
+      if (el._vei) for (k in el._vei) { var inv = el._vei[k]; if (inv && inv.value) out.push('[Vue ' + k + '] ' + anFnSrc(inv.value, 300)); }
+      if (el.__vue__ && el.__vue__.$el === el && el.__vue__.$listeners) {
+        var ls = el.__vue__.$listeners;
+        for (k in ls) out.push('[Vue2 @' + k + '] ' + anFnSrc(ls[k], 300));
+      }
+    } catch (e) {}
+    return out;
+  }
+
+  // React 컴포넌트 이름 (요소에서 위로 올라가며)
+  function anReactNames(el) {
+    try {
+      var fk = null;
+      for (var k in el) if (k.indexOf('__reactFiber$') === 0) { fk = k; break; }
+      if (!fk) return '';
+      var names = [], f = el[fk];
+      for (var i = 0; f && i < 60 && names.length < 6; f = f.return, i++) {
+        var t = f.type, nm = t && typeof t !== 'string' ? (t.displayName || t.name || (t.render && (t.render.displayName || t.render.name))) : '';
+        if (nm && names.indexOf(nm) < 0) names.push(nm);
+      }
+      return names.join(' < ');
+    } catch (e) { return ''; }
+  }
+
+  function anTech() {
+    var t = [];
+    try { if (window.__NEXT_DATA__ || window.next) t.push('Next.js' + (window.next && window.next.version ? ' ' + window.next.version : '') + (window.__NEXT_DATA__ && window.__NEXT_DATA__.page ? ' (페이지 ' + window.__NEXT_DATA__.page + ')' : '')); } catch (e) {}
+    try {
+      var react = !!(window.React || document.querySelector('[data-reactroot]'));
+      if (!react) {
+        var c = document.querySelector('#__next, #root, #app, body > div');
+        for (var n = c, i = 0; n && i < 4 && !react; n = n.firstElementChild, i++) for (var k in n) if (/^__react(Fiber|Container|Props)\$/.test(k)) { react = true; break; }
+      }
+      if (react) t.push('React' + (window.React && window.React.version ? ' ' + window.React.version : ''));
+    } catch (e) {}
+    try { if (window.__NUXT__ || window.$nuxt) t.push('Nuxt'); } catch (e) {}
+    try {
+      if (window.Vue) t.push('Vue ' + (window.Vue.version || ''));
+      else if (document.querySelector('[data-v-app]') || (document.querySelector('#app') && document.querySelector('#app').__vue_app__)) t.push('Vue 3');
+      else if (document.querySelector('[data-server-rendered]')) t.push('Vue 2');
+    } catch (e) {}
+    try { if (window.jQuery && window.jQuery.fn) t.push('jQuery ' + window.jQuery.fn.jquery); } catch (e) {}
+    try { var ng = document.querySelector('[ng-version]'); if (ng) t.push('Angular ' + ng.getAttribute('ng-version')); else if (window.angular) t.push('AngularJS ' + ((window.angular.version && window.angular.version.full) || '')); } catch (e) {}
+    try { if (document.querySelector('[class*="svelte-"]')) t.push('Svelte'); } catch (e) {}
+    try { var wp = Object.keys(window).filter(function (k) { return /^webpackChunk|^webpackJsonp/.test(k); }); if (wp.length) t.push('webpack(' + wp.join(', ') + ')'); } catch (e) {}
+    return t.length ? t.join(', ') : '못 알아냄';
+  }
+
+  // 이 스크립트가 페이지와 같은 실행 환경인지 (격리돼 있으면 사이트 함수·React 정보가 안 보임)
+  function anWorld() {
+    if (an.world) return an.world;
+    var k = '__espWorld' + Math.random().toString(36).slice(2), same = false, tried = false;
+    try {
+      var s = document.createElement('script');
+      s.textContent = 'window["' + k + '"]=1;';
+      (document.head || document.documentElement).appendChild(s);
+      if (s.parentNode) s.parentNode.removeChild(s);
+      tried = true;
+      same = window[k] === 1;
+      try { delete window[k]; } catch (e) {}
+    } catch (e) {}
+    if (same) return (an.world = '페이지와 같음');
+    // 시험 스크립트가 막혔을 때: 사이트가 만든 전역이 보이면 같은 환경으로 봄
+    if (anGlobals().own.length) return (an.world = '페이지와 같음 (추정)');
+    return (an.world = tried ? '격리됐거나 사이트 보안 정책이 확인을 막음 — 사이트 함수·React·jQuery 정보가 비어 있으면 북마클릿으로 띄워 보세요' : '확인 불가');
+  }
+
+  // 사이트가 만든 전역 (빈 창의 기본 전역과 비교)
+  var anBase = null;
+  function anGlobals() {
+    if (!anBase) {
+      anBase = Object.create(null);
+      try {
+        var f = document.createElement('iframe');
+        f.style.display = 'none';
+        (document.body || document.documentElement).appendChild(f);
+        Object.getOwnPropertyNames(f.contentWindow).forEach(function (k) { anBase[k] = 1; });
+        f.parentNode.removeChild(f);
+      } catch (e) {}
+    }
+    var own = [], trackers = [], libs = [], keys = [];
+    try { keys = Object.keys(window); } catch (e) {}
+    keys.forEach(function (k) {
+      if (anBase[k] || /^\d+$/.test(k) || AN_SKIP_GLOBAL_RE.test(k) || /^webpackChunk|^webpackJsonp|^on[a-z]+$/.test(k)) return;
+      var v; try { v = window[k]; } catch (e) { return; }
+      if (v == null || (typeof v !== 'object' && typeof v !== 'function')) return;
+      if (v === window || (typeof Node !== 'undefined' && v instanceof Node)) return;
+      if (typeof v === 'function' && /\[native code\]/.test(anFnSrc(v, 200))) return;
+      (AN_TRACKER_RE.test(k) ? trackers : AN_LIB_RE.test(k) ? libs : own).push(k);
+    });
+    return { own: own, trackers: trackers, libs: libs };
+  }
+
+  function anKeys(o) { try { return Object.keys(o); } catch (e) { return []; } }
+
+  function anDescribe(name, v, depth, lines) {
+    if (lines.length > 120) return;
+    var pad = new Array(depth + 1).join('  ');
+    if (typeof v === 'function') {
+      var src = anFnSrc(v, 60);
+      var stat = anKeys(v).filter(function (k) { return k !== 'prototype'; });
+      var proto = [];
+      try { if (v.prototype) proto = Object.getOwnPropertyNames(v.prototype).filter(function (k) { return k !== 'constructor'; }); } catch (e) {}
+      lines.push(pad + name + ' (' + (/^class\b/.test(src) ? '클래스' : '함수') + ', 인자 ' + v.length + '개)' +
+        (stat.length ? ' 정적: ' + anClip(stat.join(', '), 200) : '') + (proto.length ? ' 메서드: ' + anClip(proto.join(', '), 300) : ''));
+      return;
+    }
+    if (Array.isArray(v)) { lines.push(pad + name + ' (배열 ' + v.length + '개)'); return; }
+    var keys = anKeys(v), fns = [], objs = [], vals = 0;
+    keys.forEach(function (k) {
+      var x; try { x = v[k]; } catch (e) { return; }
+      if (typeof x === 'function') fns.push(k);
+      else if (x && typeof x === 'object' && !(typeof Node !== 'undefined' && x instanceof Node) && x !== window) objs.push(k);
+      else vals++;
+    });
+    lines.push(pad + name + ' (객체: 함수 ' + fns.length + ', 객체 ' + objs.length + ', 값 ' + vals + ')' +
+      (fns.length ? ' 함수: ' + anClip(fns.join(', '), 600) : ''));
+    if (depth < 1) objs.slice(0, 15).forEach(function (k) { var x; try { x = v[k]; } catch (e) { return; } anDescribe('.' + k, x, depth + 1, lines); });
+  }
+
+  // 검색어가 나오는 곳 앞뒤 글
+  function anSnips(text, re, max) {
+    var out = [], m, last = -1;
+    re.lastIndex = 0;
+    while ((m = re.exec(text)) && out.length < max) {
+      if (m.index < last) continue; // 앞 조각과 겹치면 건너뜀
+      var a = Math.max(0, last, m.index - AN_SNIP), b = Math.min(text.length, m.index + m[0].length + AN_SNIP);
+      out.push((a > 0 ? '…' : '') + text.slice(a, b).replace(/\s+/g, ' ') + (b < text.length ? '…' : ''));
+      last = b;
+      if (!m[0].length) re.lastIndex++;
+    }
+    return out;
+  }
+
+  function anCount(text, re) {
+    var n = 0;
+    re.lastIndex = 0;
+    while (re.exec(text)) { n++; if (n > 9999) break; }
+    return n;
+  }
+
+  // 전역 객체를 3단계까지 내려가며 함수 코드에서 검색어 찾기
+  function anSearchFns(re, roots) {
+    var out = [], seen = typeof WeakSet !== 'undefined' ? new WeakSet() : null, seenArr = [], visited = 0;
+    function mark(o) { if (seen) { if (seen.has(o)) return false; seen.add(o); return true; } if (seenArr.indexOf(o) >= 0) return false; seenArr.push(o); return true; }
+    function walk(path, v, depth) {
+      if (out.length >= AN_FN_MAX || visited > 4000 || v == null) return;
+      if (typeof v !== 'object' && typeof v !== 'function') return;
+      if (v === window || v === document || (typeof Node !== 'undefined' && v instanceof Node)) return;
+      if (!mark(v)) return;
+      visited++;
+      if (typeof v === 'function') {
+        var src = ''; try { src = Function.prototype.toString.call(v); } catch (e) {}
+        if (src && !/\[native code\]/.test(src) && src.length < 400000) {
+          var nameHit = (re.lastIndex = 0, re.test(path));
+          var snips = anSnips(src, re, 2);
+          if (snips.length || nameHit) out.push({ path: path, n: snips.length ? anCount(src, re) : 0, len: src.length, snips: snips.length ? snips : [anClip(src, AN_SNIP * 2)] });
+        }
+      }
+      if (depth >= 3 || Array.isArray(v)) return;
+      anKeys(v).slice(0, 400).forEach(function (k) { var x; try { x = v[k]; } catch (e) { return; } walk(path + '.' + k, x, depth + 1); });
+      if (typeof v === 'function' && v.prototype && depth < 3) {
+        var pk = []; try { pk = Object.getOwnPropertyNames(v.prototype); } catch (e) {}
+        pk.slice(0, 200).forEach(function (k) { if (k === 'constructor') return; var x; try { x = Object.getOwnPropertyDescriptor(v.prototype, k).value; } catch (e) { return; } walk(path + '.prototype.' + k, x, depth + 1); });
+      }
+    }
+    roots.forEach(function (k) { var v; try { v = window[k]; } catch (e) { return; } walk(k, v, 0); });
+    return out;
+  }
+
+  // 화면 요소 중 검색어가 나오는 것 (자기 글자·속성 기준, 깊은 요소부터)
+  function anFindEls(re) {
+    var host = getHost(), out = [];
+    var all = document.body ? document.body.getElementsByTagName('*') : [];
+    for (var i = 0; i < all.length && out.length < 200; i++) {
+      var el = all[i];
+      if (/^(script|style|noscript|template)$/i.test(el.localName) || (host && host.contains(el))) continue;
+      var own = '';
+      for (var c = el.firstChild; c; c = c.nextSibling) if (c.nodeType === 3) own += c.nodeValue;
+      var hit = (re.lastIndex = 0, re.test(own)), where = hit ? '글자' : '';
+      if (!hit) for (var j = 0; j < el.attributes.length; j++) {
+        var a = el.attributes[j];
+        if (a.name === 'style') continue;
+        re.lastIndex = 0;
+        if (re.test(a.value) || (re.lastIndex = 0, re.test(a.name))) { hit = true; where = '속성 ' + a.name; break; }
+      }
+      if (hit) out.push({ el: el, where: where, vis: anVisible(el) });
+    }
+    // 보이는 것 먼저
+    out.forEach(function (x, i) { x.i = i; });
+    out.sort(function (a, b) {
+      return ((a.vis.indexOf('보임') === 0 ? 0 : 2) + (a.where === '글자' ? 0 : 1)) - ((b.vis.indexOf('보임') === 0 ? 0 : 2) + (b.where === '글자' ? 0 : 1)) || a.i - b.i;
+    });
+    return out;
+  }
+
+  // 요소와 조상(최대 8단계)에 붙은 클릭 코드
+  function anElBlock(el, lines) {
+    lines.push('경로: ' + anPath(el));
+    var oh = ''; try { oh = el.outerHTML; } catch (e) {}
+    lines.push('HTML: ' + anClip(oh, 400));
+    lines.push('글자: ' + anClip(el.textContent, 120) + ' / ' + anVisible(el));
+    var rn = anReactNames(el);
+    if (rn) lines.push('React 컴포넌트: ' + rn);
+    var any = false;
+    for (var n = el, d = 0; n && n.nodeType === 1 && d < 9; n = n.parentElement, d++) {
+      var hs = anHandlers(n);
+      if (!hs.length) continue;
+      any = true;
+      lines.push('  ' + (d ? '조상 ' + d + '단계 ' : '자기 ') + '<' + anLabel(n) + '>');
+      hs.forEach(function (h) { lines.push('    ' + h); });
+    }
+    if (!any) lines.push('  붙은 클릭 코드 없음 (addEventListener로 붙였을 수 있음 → 검색어로 함수 코드 찾기)');
+  }
+
+  function anInlineHandlers() {
+    var host = getHost(), map = Object.create(null), order = [];
+    var all = document.body ? document.body.getElementsByTagName('*') : [];
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (host && host.contains(el)) continue;
+      for (var j = 0; j < el.attributes.length; j++) {
+        var a = el.attributes[j], v = '';
+        if (/^on/i.test(a.name)) v = a.name + '=' + a.value;
+        else if (a.name === 'href' && /^\s*javascript:/i.test(a.value) && !/^\s*javascript:\s*(void\s*\(?\s*0\s*\)?\s*;?|;)?\s*$/i.test(a.value)) v = 'href=' + a.value;
+        if (!v) continue;
+        v = anClip(v, 200);
+        if (!map[v]) { map[v] = { n: 0, el: el }; order.push(v); }
+        map[v].n++;
+      }
+    }
+    return order.map(function (v) { return { code: v, n: map[v].n, el: map[v].el }; });
+  }
+
+  function anRequests() {
+    var out = [], seen = Object.create(null);
+    try {
+      performance.getEntriesByType('resource').forEach(function (e) {
+        if (!/^(xmlhttprequest|fetch|beacon|other)$/.test(e.initiatorType)) return;
+        if (e.initiatorType === 'other' && !/\.(do|json|php|asp|aspx|jsp)(\?|$)|\/api\//i.test(e.name)) return;
+        var u = anUrl(e.name);
+        if (seen[u]) { seen[u].n++; return; }
+        seen[u] = { u: u, t: e.initiatorType, n: 1 };
+        out.push(seen[u]);
+      });
+    } catch (e) {}
+    return out;
+  }
+
+  function anStorageNames() {
+    var r = [];
+    try { var ck = document.cookie ? document.cookie.split(/;\s*/).map(function (c) { return c.split('=')[0]; }) : []; r.push('쿠키 ' + ck.length + '개: ' + anClip(ck.join(', '), 600)); } catch (e) { r.push('쿠키: 못 읽음'); }
+    [['localStorage', 'localStorage'], ['sessionStorage', 'sessionStorage']].forEach(function (p) {
+      try { var s = window[p[1]], ks = []; for (var i = 0; i < s.length; i++) if (!/^eruda/.test(s.key(i))) ks.push(s.key(i)); r.push(p[0] + ' ' + ks.length + '개: ' + anClip(ks.join(', '), 600)); } catch (e) { r.push(p[0] + ': 못 읽음'); }
+    });
+    return r;
+  }
+
+  function anSay(t, isErr) {
+    var m = an.root && an.root.querySelector('.esp-an-msg');
+    if (m) { m.textContent = t; m.className = 'esp-an-msg' + (isErr ? ' esp-err' : ''); }
+  }
+
+  function anRun() {
+    if (an.busy || !an.root) return;
+    var input = an.root.querySelector('input[type="search"]');
+    var words = input ? input.value.trim() : '';
+    var withJs = !!(an.root.querySelector('input[type="checkbox"]') || {}).checked;
+    var re = anRe(words);
+    an.busy = true; an.runs++;
+    anBar();
+    anSay('모으는 중…');
+    var L = [], t0 = Date.now();
+    function sec(t) { L.push('', '## ' + t); }
+    function part() {
+      var d = new Date();
+      L.push('[Eruda 분석 v' + VERSION + '] ' + d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2) + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2));
+      L.push('주소: ' + anUrl(location.href) + '  (?뒤는 이름만, 값은 뺌)');
+      L.push('제목: ' + anClip(document.title, 100));
+      L.push('UA: ' + navigator.userAgent);
+      L.push('화면: ' + window.innerWidth + '×' + window.innerHeight + ', 배율 ' + (window.devicePixelRatio || 1) + ', 스크롤 ' + Math.round(window.pageYOffset));
+      L.push('기술: ' + anTech());
+      L.push('실행 환경: ' + anWorld() + ' / Eruda를 띄운 쪽: ' + st.source);
+      L.push('검색어: ' + (words || '(없음)') + (re ? (withJs ? ' / JS 파일까지 검색' : ' / JS 파일은 안 찾음') : ''));
+
+      var cur = getCurNode(), el = cur.node;
+      if (el && el.nodeType !== 1) el = el.parentElement;
+      sec('선택한 요소 (Elements 탭에서 고른 노드)');
+      if (el) anElBlock(el, L); else L.push(cur.err || '없음');
+
+      if (re) {
+        var els = anFindEls(re);
+        sec('검색어가 나오는 화면 요소 (' + els.length + (els.length >= 200 ? '+' : '') + '개 중 ' + Math.min(els.length, AN_EL_MAX) + '개, 보이는 것·글자 일치 먼저)');
+        if (!els.length) L.push('없음');
+        els.slice(0, AN_EL_MAX).forEach(function (x, i) {
+          L.push((i + 1) + '. [' + x.where + '] ' + anPath(x.el) + ' / ' + x.vis);
+          L.push('   글자: ' + anClip(x.el.textContent, 80));
+          var hs = [];
+          for (var n = x.el, d = 0; n && n.nodeType === 1 && d < 5; n = n.parentElement, d++) anHandlers(n).forEach(function (h) { hs.push((d ? '(조상 ' + d + ') ' : '') + h); });
+          hs.slice(0, 4).forEach(function (h) { L.push('   ' + anClip(h, 260)); });
+        });
+      }
+
+      var ih = anInlineHandlers();
+      sec('클릭 코드가 적힌 요소 (onclick 등 속성, 같은 코드는 하나로) ' + ih.length + '종');
+      if (!ih.length) L.push('없음 (React·Vue 사이트는 보통 속성 대신 코드로 붙임)');
+      ih.slice(0, 50).forEach(function (h) { L.push('- ' + h.code + (h.n > 1 ? '  ×' + h.n : '') + '  @' + anLabel(h.el)); });
+      if (ih.length > 50) L.push('… 외 ' + (ih.length - 50) + '종');
+
+      var g = anGlobals();
+      sec('사이트가 만든 전역 ' + g.own.length + '개');
+      var gl = [];
+      g.own.slice(0, 60).forEach(function (k) { var v; try { v = window[k]; } catch (e) { return; } anDescribe(k, v, 0, gl); });
+      L.push.apply(L, gl.length ? gl : ['없음 (실행 환경이 격리돼 있거나, 사이트가 전역을 안 씀)']);
+      if (g.own.length > 60) L.push('… 외 ' + (g.own.length - 60) + '개: ' + anClip(g.own.slice(60).join(', '), 400));
+      if (g.libs.length) L.push('라이브러리 전역 (자세한 내용 생략): ' + g.libs.join(', '));
+      if (g.trackers.length) L.push('분석·광고용으로 보이는 전역: ' + g.trackers.join(', '));
+
+      if (re) {
+        var fh = anSearchFns(re, g.own);
+        sec('함수 코드에서 검색어 (' + fh.length + (fh.length >= AN_FN_MAX ? '+' : '') + '개)');
+        if (!fh.length) L.push('없음');
+        fh.forEach(function (f) {
+          L.push('- ' + f.path + ' (' + (f.n ? f.n + '곳' : '이름 일치') + ', 코드 ' + f.len + '자)');
+          f.snips.forEach(function (s) { L.push('    ' + s); });
+        });
+      }
+
+      var rq = anRequests();
+      sec('페이지가 보낸 요청 (XHR·fetch, ?뒤는 이름만) ' + rq.length + '개');
+      if (!rq.length) L.push('없음');
+      rq.slice(0, 60).forEach(function (r) { L.push('- [' + r.t + '] ' + r.u + (r.n > 1 ? '  ×' + r.n : '')); });
+
+      sec('저장소 이름 (값은 뺌)');
+      L.push.apply(L, anStorageNames());
+    }
+
+    function finish(jsLines) {
+      if (jsLines) L.push.apply(L, jsLines);
+      L.push('', '(모으는 데 ' + ((Date.now() - t0) / 1000).toFixed(1) + '초)');
+      var text = L.join('\n');
+      if (text.length > AN_MAX_OUT) text = text.slice(0, AN_MAX_OUT) + '\n…(너무 길어서 ' + AN_MAX_OUT + '자에서 자름)';
+      an.report = text;
+      an.busy = false;
+      an.last = text.length + '자' + (words ? ' / 검색어 "' + anClip(words, 20) + '"' : '') + (jsLines ? ' / ' + an.jsNote : '');
+      var out = an.root && an.root.querySelector('.esp-an-out');
+      if (out) out.textContent = text;
+      anBar();
+      anSay('완료 — ' + text.length.toLocaleString() + '자. [복사]를 눌러 붙여 넣으세요.' + (text.length > 30000 ? '\n길면 검색어를 더 좁혀 보세요.' : ''));
+    }
+
+    try { part(); } catch (e) {
+      L.push('', '(모으다가 오류: ' + (e && e.message ? e.message : e) + ')');
+      log('분석 오류', e);
+    }
+    if (!re || !withJs) { finish(null); return; }
+
+    // 페이지가 불러온 JS 파일·페이지 안 스크립트에서 검색어 찾기
+    anSay('JS 파일에서 찾는 중…');
+    var hits = [], read = 0, failed = [];
+    for (var i = 0; i < document.scripts.length; i++) {
+      var s = document.scripts[i];
+      if (s.src || !s.textContent || /eruda-select-patch|luna-dom-viewer/.test(s.textContent)) continue;
+      var sn = anSnips(s.textContent, re, 3);
+      if (sn.length) hits.push({ name: '페이지 안 스크립트 #' + i + (s.id ? ' (id=' + s.id + ')' : '') + (s.type && s.type !== 'text/javascript' ? ' [' + s.type + ']' : ''), n: anCount(s.textContent, re), snips: sn });
+    }
+    var urls = scScriptUrls();
+    var jobs = urls.map(function (u) {
+      return scFetch(u).then(function (t) {
+        read++;
+        var sn = anSnips(t, re, 3);
+        if (sn.length) hits.push({ name: anUrl(u), n: anCount(t, re), snips: sn });
+      }, function (e) { failed.push(anUrl(u) + ' (' + (e && e.message ? e.message : e) + ')'); });
+    });
+    Promise.all(jobs).then(function () {
+      var J = [];
+      an.jsNote = 'JS ' + read + '/' + urls.length + '개 읽음' + (failed.length ? ', 실패 ' + failed.length : '');
+      J.push('', '## JS에서 검색어 (' + an.jsNote + ', 일치 ' + hits.length + '곳)');
+      if (!hits.length) J.push('없음');
+      var shown = 0;
+      hits.sort(function (a, b) { return b.n - a.n; }).forEach(function (h) {
+        if (shown >= AN_JS_MAX) return;
+        J.push('- ' + h.name + ' (' + h.n + '곳)');
+        h.snips.forEach(function (s) { J.push('    ' + s); });
+        shown++;
+      });
+      if (hits.length > AN_JS_MAX) J.push('… 외 ' + (hits.length - AN_JS_MAX) + '개 파일');
+      if (failed.length) J.push('못 읽은 JS: ' + failed.slice(0, 10).join(' / '));
+      finish(J);
+    });
+  }
+
+  function anBar() {
+    if (!an.root) return;
+    var b = an.root.querySelectorAll('.esp-an-bar span');
+    for (var i = 0; i < b.length; i++) {
+      var act = b[i].getAttribute('data-act');
+      b[i].className = 'esp-an-btn' + (act === 'run' ? ' esp-primary' : '') + ((an.busy || (act === 'copy' && !an.report)) ? ' esp-off' : '');
+    }
+  }
+
+  function anBuild(el) {
+    if (!el) return;
+    var root = document.createElement('div');
+    root.id = AN_ID;
+    root.innerHTML =
+      '<div class="esp-an-bar"><span data-act="run">분석하기</span><span data-act="copy">복사</span></div>' +
+      '<div class="esp-an-opt"><input type="search" placeholder="찾을 글자 (예: 쿠폰, coupon) — 비워도 됨" autocapitalize="off" autocorrect="off" spellcheck="false">' +
+      '<label><input type="checkbox" checked> JS 파일까지</label></div>' +
+      '<div class="esp-an-msg">Elements 탭에서 궁금한 요소를 먼저 고르면 그 요소에 붙은 코드도 모아요. 검색어는 쉼표로 여러 개.</div>' +
+      '<pre class="esp-an-out"></pre>' +
+      '<textarea class="esp-an-ta" readonly tabindex="-1" aria-hidden="true"></textarea>';
+    root.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+      if (!b || !root.contains(b)) return;
+      var act = b.getAttribute('data-act');
+      if (act === 'run') anRun();
+      else if (act === 'copy' && an.report && !an.busy) {
+        var ta = root.querySelector('.esp-an-ta');
+        ta.value = an.report;
+        copyText(ta, an.report, function (t) { anSay(t === '복사됨' ? '복사됨 (' + an.report.length.toLocaleString() + '자)' : t, t.indexOf('실패') >= 0); });
+      }
+    });
+    root.querySelector('input[type="search"]').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); this.blur(); anRun(); }
+    });
+    el.appendChild(root);
+    an.root = root;
+    anBar();
+  }
+
+  function anShown() {
+    if (!an.root) return;
+    var c = themeColors();
+    for (var k in c) an.root.style.setProperty(k, c[k]);
+  }
+
+  function addAnalyzeTool(er) {
+    if (!er || typeof er.add !== 'function') { an.reg = '불가 — 이 실행 환경에선 Eruda가 안 보임'; return; }
+    try { if (er.get(AN_NAME)) { an.reg = '등록됨'; return; } } catch (e) {}
+    an.root = null;
+    try {
+      er.add({
+        name: AN_NAME,
+        init: function ($el) { this._$el = $el; anBuild($el && ($el.get ? $el.get(0) : $el[0])); },
+        show: function () { this._$el.show(); anShown(); return this; },
+        hide: function () { this._$el.hide(); return this; },
+        destroy: function () { this._$el.remove(); an.root = null; }
+      });
+      an.reg = an.root ? '등록됨' : '등록됐지만 화면을 못 만듦';
+    } catch (e) { an.reg = '실패 — ' + (e && e.message ? e.message : e); log('분석 탭 등록 실패', e); }
+  }
+
   // ───── 감시: Eruda가 나중에 뜨거나 다시 켜질 때 / Elements가 늦게 그려질 때 ─────
   var lastHost = null, innerObs = null;
   function watchInner() {
@@ -1490,6 +2078,7 @@
         ['🔍 버튼', btns.find ? '있음' : '없음'],
         ['마지막 검색', srch.last],
         ['바로가기 탭', sc.reg + ' / ' + sc.last + (sc.failed.length ? ' / 못 읽은 JS ' + sc.failed.length + '개' : '') + (sc.csp ? ' / CSP 막힘 ' + sc.csp + '회' : '')],
+        ['분석 탭', an.reg + ' / 마지막: ' + an.last + ' / 실행 환경: ' + (an.world || '아직 확인 안 함')],
         ['톱니 버튼', (gear.hidden ? '숨김' : '보임') + ' (길게 눌러 전환 ' + gear.toggles + '회, 건드려서 잠깐 보임 ' + gear.peeks + '회, 연결 ' + (gear.bound && gear.bound.isConnected ? '됨' : (q('.eruda-entry-btn[data-esp-gear]') ? '다른 쪽 스크립트가 담당' : '안 됨')) + ', 탭 막기 ' + gear.clickBlock + ')'],
         ['선택된 노드', cur.node ? nodeLabel(cur.node) : cur.err],
         ['수정 횟수', st.editCount + '회 (되돌리기 ' + undoStack.length + '개 대기)'],
@@ -1519,11 +2108,13 @@
         version: VERSION, diagnose: diagnose, text: diagText, reapply: applyPatch,
         edit: openEditor, undo: undoLast, _apply: applyEdit,
         search: openSearch, _find: findMatches, toggleGear: toggleGear,
-        shortcut: { scan: scScan, testAll: scTestAll, state: sc }
+        shortcut: { scan: scScan, testAll: scTestAll, state: sc },
+        analyze: { run: anRun, text: function () { return an.report; }, state: an }
       };
     } catch (e) {}
     if (!er) return;
     addShortcutTool(er);
+    addAnalyzeTool(er);
     // Info·Snippets 탭마다 한 번만 등록 (Eruda를 껐다 켜면 탭이 새로 만들어지므로 그때는 다시 등록)
     var info = null, snip = null;
     try { info = er.get('info'); snip = er.get('snippets'); } catch (e) {}
