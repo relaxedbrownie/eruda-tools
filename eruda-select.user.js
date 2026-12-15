@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Eruda + Elements 선택·복사·수정·검색
 // @namespace    eruda-select-patch
-// @version      1.8.0
-// @description  페이지에 Eruda를 띄우고, Elements 탭의 글자를 길게 눌러 선택·복사할 수 있게 하며, ✎ 버튼으로 선택한 노드(HTML·속성·텍스트)를 직접 수정하고, 🔍 버튼으로 글자·속성·CSS 선택자를 검색할 수 있게 합니다. 톱니 버튼을 길게 누르면 숨기고(화면을 건드리면 잠깐 보였다 사라짐), 다시 길게 누르면 보입니다. 북마클릿으로 Eruda를 켜고 끌 수 있습니다. '바로가기' 탭에서는 페이지 코드 안에만 있는, 특정 칸으로 바로 가는 주소를 찾아 줍니다. '분석' 탭에서는 고른 요소에 붙은 코드, 검색어가 나오는 함수·JS, 요청 주소 등을 모아 복사할 수 있게 해 줍니다. 진단 결과는 Eruda > Info 탭에 표시됩니다.
+// @version      1.9.0
+// @description  페이지에 Eruda를 띄우고, Elements 탭의 글자를 길게 눌러 선택·복사할 수 있게 하며, ✎ 버튼으로 선택한 노드(HTML·속성·텍스트)를 직접 수정하고, 🔍 버튼으로 글자·속성·CSS 선택자를 검색할 수 있게 합니다. 톱니 버튼을 길게 누르면 숨기고(화면을 건드리면 잠깐 보였다 사라짐), 다시 길게 누르면 보입니다. 북마클릿으로 Eruda를 켜고 끌 수 있습니다. '바로가기' 탭에서는 페이지 코드 안에만 있는, 특정 칸으로 바로 가는 주소를 찾아 줍니다. '분석' 탭에서는 고른 요소에 붙은 코드, 검색어가 나오는 함수·JS, 요청 주소 등을 모아 복사할 수 있게 해 줍니다. Console 탭의 '모두 복사' 버튼으로 로그 전체를 한 번에 복사할 수 있습니다. 진단 결과는 Eruda > Info 탭에 표시됩니다.
 // @match        *://*/*
 // @require      https://cdn.jsdelivr.net/npm/eruda@3.4.3/eruda.js
 // @grant        none
@@ -21,7 +21,7 @@
   // 길게 눌러도 선택이 안 되는 기기가 있으면 false로 바꿔 보세요 (Eruda를 Shadow DOM 없이 띄움)
   var USE_SHADOW_DOM = true;
 
-  var VERSION = '1.8.0';
+  var VERSION = '1.9.0';
   var TAG = '[Eruda 선택·수정·검색 v' + VERSION + ']';
   var STYLE_ID = 'eruda-select-patch-style';
   var EDITOR_ID = 'esp-editor';
@@ -183,7 +183,16 @@
     '#' + AN_ID_CSS + ' .esp-an-msg.esp-err { color: #e53935; }',
     '#' + AN_ID_CSS + ' .esp-an-out { margin: 0; padding: 8px 10px; white-space: pre-wrap; word-break: break-all; font-family: var(--esp-mono, ui-monospace, Menlo, monospace); font-size: 11px; line-height: 15px; -webkit-user-select: text !important; user-select: text !important; -webkit-touch-callout: default !important; }',
     '#' + AN_ID_CSS + ' .esp-an-out:empty { display: none; }',
-    '#' + AN_ID_CSS + ' .esp-an-ta { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; }'
+    '#' + AN_ID_CSS + ' .esp-an-ta { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; }',
+    // Console 탭 '모두 복사' 버튼: 거르기(깔때기) 아이콘 왼쪽. 거르기 글자 표시는 그만큼 왼쪽으로 옮김
+    '#eruda-console .eruda-control .esp-cc { position: absolute; top: 10px; right: 62px; height: 20px; line-height: 18px; box-sizing: border-box;',
+    '  padding: 0 6px; font-size: 12px; white-space: nowrap; border: 1px solid currentColor; border-radius: 4px; cursor: pointer;',
+    '  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }',
+    '#eruda-console .eruda-control .esp-cc:active { opacity: .5; }',
+    '#eruda-console .eruda-control .esp-cc.esp-ok { color: #2e9d5b; }',
+    '#eruda-console .eruda-control .esp-cc.esp-err { color: #e53935; }',
+    '#eruda-console .eruda-control[data-esp-cc] .eruda-filter-text { right: 154px; max-width: 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
+    '#eruda-console .esp-cc-ta { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; }'
   ].join('\n');
 
   var st = {
@@ -228,6 +237,7 @@
     bindGear();
     fixIconFonts();
     fixConsoleLevels();
+    addConsoleCopy();
     return true;
   }
 
@@ -1028,6 +1038,176 @@
         for (var i = 0; i < all.length; i++) all[i].classList.toggle('eruda-active', all[i] === btn);
       }, 0);
     });
+  }
+
+  // ───── 7-1. Console 탭 '모두 복사' 버튼 ─────
+  // Eruda의 복사 버튼(맨 오른쪽)은 고른 줄 하나만 복사함 → 로그 전체를 한 번에 복사하는 버튼을 더함.
+  //  - Eruda는 화면에 보이는 줄만 그려 두므로 화면 글자가 아니라 Eruda 내부 로그 목록에서 읽음
+  //  - 화면 표시는 긴 문자열을 5,000자에서 자르므로, 문자열·객체는 원래 값에서 다시 만듦
+  //  - All/Info/Warning/Error와 거르기 글자는 그대로 따름(지금 목록에 나올 줄만). 접힌 그룹 안의 줄은 포함
+  // 내부 목록은 Eruda와 같은 실행 환경에서만 보이므로, 그 쪽 스크립트만 버튼을 붙임
+  var CC_MAX = 2000000;   // 복사 글자 수 상한
+  var CC_ARG_MAX = 200000; // 객체 하나를 글로 만들 때 상한
+  var cc = { state: '아직', bar: null, copies: 0, last: '없음' };
+
+  function ccLogger(bar) {
+    var er = getEruda(), con = null;
+    try { con = er && er.get('console'); } catch (e) {}
+    if (!con || !con._logger || !Array.isArray(con._logger.logs)) return null;
+    // 이 막대가 이 실행 환경의 Eruda 것인지 (북마클릿·유저스크립트가 따로 떴을 때 구분)
+    var ctl = con._$control && con._$control[0];
+    if (ctl && ctl !== bar) return null;
+    return con._logger;
+  }
+
+  function addConsoleCopy() {
+    var bar = q('#eruda-console .eruda-control');
+    if (!bar) return;
+    if (bar.getAttribute('data-esp-cc')) { if (cc.bar !== bar) cc.state = '다른 쪽 스크립트가 담당'; return; }
+    if (!ccLogger(bar)) { cc.state = '이 실행 환경에선 로그 목록이 안 보임 (다른 쪽 스크립트를 기다림)'; return; }
+    bar.setAttribute('data-esp-cc', VERSION);
+    var b = document.createElement('span');
+    b.className = 'esp-cc';
+    b.textContent = '모두 복사';
+    b.title = '지금 목록에 나오는 로그 전체를 복사';
+    b.setAttribute('role', 'button');
+    var timer = 0;
+    function show(t, cls) {
+      clearTimeout(timer);
+      b.textContent = t;
+      b.className = 'esp-cc' + (cls ? ' ' + cls : '');
+      timer = setTimeout(function () { b.textContent = '모두 복사'; b.className = 'esp-cc'; }, 2000);
+    }
+    b.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var lg = ccLogger(bar), r;
+      if (!lg) { show('읽기 실패', 'esp-err'); cc.last = '실패: 로그 목록을 못 읽음'; return; }
+      try { r = ccText(lg); } catch (x) { show('복사 실패', 'esp-err'); cc.last = '실패: ' + (x && x.message || x); return; }
+      if (!r.count) { show('로그 없음'); cc.last = '로그 없음'; return; }
+      var panel = q('#eruda-console') || bar.parentNode;
+      var ta = panel.querySelector('.esp-cc-ta');
+      if (!ta) {
+        ta = document.createElement('textarea');
+        ta.className = 'esp-cc-ta';
+        ta.readOnly = true;
+        ta.setAttribute('tabindex', '-1');
+        ta.setAttribute('aria-hidden', 'true');
+        panel.appendChild(ta);
+      }
+      ta.value = r.text;
+      copyText(ta, r.text, function (t) {
+        try { ta.blur(); } catch (x) {}
+        var ok = t === '복사됨';
+        cc.copies += ok ? 1 : 0;
+        cc.last = ok ? (r.count + '줄, ' + r.text.length.toLocaleString() + '자' + (r.cut ? ' (상한에서 자름)' : '')) : t;
+        show(ok ? '✓ 복사했어요' : '복사 실패', ok ? 'esp-ok' : 'esp-err');
+        if (!ok) log('모두 복사 실패: ' + t);
+      });
+    });
+    bar.appendChild(b);
+    cc.bar = bar;
+    cc.state = '붙음';
+  }
+
+  // 로그 목록 → 글
+  function ccText(lg) {
+    var logs = lg.logs.filter(function (l) {
+      try { return typeof lg.filterLog === 'function' ? lg.filterLog(l) : true; } catch (e) { return true; }
+    });
+    var out = [], len = 0, cut = false;
+    for (var i = 0; i < logs.length; i++) {
+      var line = ccLine(logs[i]);
+      if (len + line.length > CC_MAX) { out.push('… (' + (logs.length - i) + '줄 더 있음 — 글자 수 상한에서 자름)'); cut = true; break; }
+      out.push(line);
+      len += line.length + 1;
+    }
+    return { text: out.join('\n'), count: logs.length, cut: cut };
+  }
+
+  var CC_MARK = { input: '> ', output: '< ', error: '[error] ', warn: '[warn] ', info: '[info] ', debug: '[debug] ' };
+
+  function ccLine(l) {
+    var body;
+    try { body = ccBody(l); } catch (e) { body = null; }
+    if (body == null) { try { body = l.text(); } catch (e) { body = ''; } }
+    var depth = 0;
+    try { depth = (l.group && l.group.indentLevel) || 0; } catch (e) {}
+    var pad = new Array(depth + 1).join('  ');
+    var mark = CC_MARK[l.type] || '';
+    return pad + mark + String(body).replace(/\n/g, '\n' + pad + (mark ? new Array(mark.length + 1).join(' ') : ''));
+  }
+
+  // 원래 값에서 글 만들기. 못 만들면 null → Eruda 화면 글자(l.text())를 씀
+  function ccBody(l) {
+    var a = l.args;
+    if (!a || !a.length) return null;
+    if (l.type === 'input') return String(a[0]);
+    // console.log('%c글자', 'color:red') 같은 서식 문자열은 Eruda가 정리한 글자를 씀
+    if (l.type !== 'output' && typeof a[0] === 'string' && /%[sdifoOcj]/.test(a[0]) && a.length > 1) return null;
+    var parts = [];
+    for (var i = 0; i < a.length; i++) parts.push(ccVal(a[i]));
+    return parts.join(' ');
+  }
+
+  function ccVal(v) {
+    if (typeof v === 'string') return v;
+    if (v === null || typeof v !== 'object' && typeof v !== 'function') return String(v);
+    if (typeof v === 'function') return ccFn(v);
+    if (v instanceof Error || (v && typeof v.stack === 'string' && typeof v.message === 'string')) return v.stack && v.stack.indexOf(v.message) >= 0 ? v.stack : String(v) + (v.stack ? '\n' + v.stack : '');
+    if (typeof Node !== 'undefined' && v instanceof Node) return v.nodeType === 1 ? v.outerHTML.slice(0, 2000) + (v.outerHTML.length > 2000 ? '…' : '') : nodeLabel(v);
+    return ccJson(v);
+  }
+
+  function ccFn(f) {
+    var s = '';
+    try { s = Function.prototype.toString.call(f); } catch (e) {}
+    return s.length > 300 ? s.slice(0, 300) + '…' : (s || 'function');
+  }
+
+  // 객체 → JSON 비슷한 글 (순환 참조·깊이·개수 제한, 함수·노드는 이름만)
+  function ccJson(root) {
+    var seen = [], total = 0, ARR_MAX = 200, KEY_MAX = 200, DEPTH = 6;
+    function ind(n) { return new Array(n + 1).join('  '); }
+    function go(v, d) {
+      if (total > CC_ARG_MAX) return '…';
+      if (v === null) return 'null';
+      var t = typeof v;
+      if (t === 'string') { total += v.length; return JSON.stringify(v); }
+      if (t === 'number' || t === 'boolean') return String(v);
+      if (t === 'undefined') return 'undefined';
+      if (t === 'bigint') return String(v) + 'n';
+      if (t === 'symbol') return String(v);
+      if (t === 'function') return 'ƒ ' + (v.name || '(익명)') + '()';
+      if (typeof Node !== 'undefined' && v instanceof Node) return nodeLabel(v);
+      if (v instanceof Error) return JSON.stringify(String(v));
+      if (v instanceof Date) return JSON.stringify(isNaN(v) ? 'Invalid Date' : v.toISOString());
+      if (v instanceof RegExp) return String(v);
+      if (seen.indexOf(v) >= 0) return '"[순환 참조]"';
+      if (d >= DEPTH) return Array.isArray(v) ? '[…]' : '{…}';
+      seen.push(v);
+      var res, items = [];
+      try {
+        if (Array.isArray(v) || (typeof ArrayBuffer !== 'undefined' && ArrayBuffer.isView && ArrayBuffer.isView(v) && typeof v.length === 'number')) {
+          for (var i = 0; i < v.length && i < ARR_MAX; i++) items.push(ind(d + 1) + go(v[i], d + 1));
+          if (v.length > ARR_MAX) items.push(ind(d + 1) + '… (' + (v.length - ARR_MAX) + '개 더)');
+          res = items.length ? '[\n' + items.join(',\n') + '\n' + ind(d) + ']' : '[]';
+        } else {
+          var src = v, keys;
+          if (typeof Map !== 'undefined' && v instanceof Map) { src = {}; keys = []; v.forEach(function (val, k) { var kk = typeof k === 'string' ? k : String(k); keys.push(kk); src[kk] = val; }); }
+          else if (typeof Set !== 'undefined' && v instanceof Set) { var arr = []; v.forEach(function (x) { arr.push(x); }); seen.pop(); return go(arr, d); }
+          else keys = Object.keys(v);
+          for (var k = 0; k < keys.length && k < KEY_MAX; k++) {
+            var val;
+            try { val = src[keys[k]]; } catch (e) { val = '[읽기 오류]'; }
+            items.push(ind(d + 1) + JSON.stringify(keys[k]) + ': ' + go(val, d + 1));
+          }
+          if (keys.length > KEY_MAX) items.push(ind(d + 1) + '… (' + (keys.length - KEY_MAX) + '개 더)');
+          res = items.length ? '{\n' + items.join(',\n') + '\n' + ind(d) + '}' : '{}';
+        }
+      } finally { seen.pop(); }
+      return res;
+    }
+    return go(root, 0);
   }
 
   // ───── 8. 바로가기 탭: 페이지 안의 특정 칸으로 바로 가는 주소 찾기 ─────
@@ -2078,6 +2258,7 @@
         ['🔍 버튼', btns.find ? '있음' : '없음'],
         ['마지막 검색', srch.last],
         ['바로가기 탭', sc.reg + ' / ' + sc.last + (sc.failed.length ? ' / 못 읽은 JS ' + sc.failed.length + '개' : '') + (sc.csp ? ' / CSP 막힘 ' + sc.csp + '회' : '')],
+        ['Console 모두 복사', cc.state + ' / 복사 ' + cc.copies + '회 / 마지막: ' + cc.last],
         ['분석 탭', an.reg + ' / 마지막: ' + an.last + ' / 실행 환경: ' + (an.world || '아직 확인 안 함')],
         ['톱니 버튼', (gear.hidden ? '숨김' : '보임') + ' (길게 눌러 전환 ' + gear.toggles + '회, 건드려서 잠깐 보임 ' + gear.peeks + '회, 연결 ' + (gear.bound && gear.bound.isConnected ? '됨' : (q('.eruda-entry-btn[data-esp-gear]') ? '다른 쪽 스크립트가 담당' : '안 됨')) + ', 탭 막기 ' + gear.clickBlock + ')'],
         ['선택된 노드', cur.node ? nodeLabel(cur.node) : cur.err],
@@ -2109,7 +2290,8 @@
         edit: openEditor, undo: undoLast, _apply: applyEdit,
         search: openSearch, _find: findMatches, toggleGear: toggleGear,
         shortcut: { scan: scScan, testAll: scTestAll, state: sc },
-        analyze: { run: anRun, text: function () { return an.report; }, state: an }
+        analyze: { run: anRun, text: function () { return an.report; }, state: an },
+        consoleCopy: { text: function () { var b = q('#eruda-console .eruda-control'), lg = b && ccLogger(b); return lg ? ccText(lg).text : null; }, state: { get state() { return cc.state; }, get copies() { return cc.copies; }, get last() { return cc.last; } } }
       };
     } catch (e) {}
     if (!er) return;
